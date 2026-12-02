@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useCalculation } from "./hooks/useCalculation";
 import HousePurchaseSection from "./components/inputs/HousePurchase";
 import LoanTermsSection from "./components/inputs/LoanTerms";

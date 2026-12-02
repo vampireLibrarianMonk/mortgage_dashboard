@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { taxDeleteDocument, taxGetSummary, taxListDocuments } from "../../api";
 import type { TaxDocument, TaxYearSummary } from "../../types";
 import ExtractedFacts from "./ExtractedFacts";

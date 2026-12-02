@@ -1,4 +1,4 @@
-﻿"""Tax Prep 2025-corpus tests — classification + the new form readers.
+"""Tax Prep 2025-corpus tests — classification + the new form readers.
 
 No AWS, no real files. The 1099s feed synthetic KVs (the shape Textract
 delivers); the consolidated statement and the federal/Illinois returns feed
@@ -442,4 +442,3 @@ def test_person_from_filename_covers_1099_nec():
     assert _person_from_filename(
         "2025-Joint-WROS-TOD-0625-Consolidated-Form-1099.pdf"
     ) is None
-

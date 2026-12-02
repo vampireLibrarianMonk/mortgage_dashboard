@@ -1,4 +1,4 @@
-﻿"""Batch ingest one tax year from Organized\Tax_Documents\<year>.
+"""Batch ingest one tax year from Organized\Tax_Documents\<year>.
 
 Mirrors the app's upload -> classify -> extract pipeline (tax.routes) for a
 whole year folder:

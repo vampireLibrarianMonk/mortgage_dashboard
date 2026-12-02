@@ -1,4 +1,4 @@
-﻿import { expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 // The ten 2025 tax documents ingested from
 // Documents\Scans\Organized\Tax_Documents\2025 (see the 2025 fill-out session).
