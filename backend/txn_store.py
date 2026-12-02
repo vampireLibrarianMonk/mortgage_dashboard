@@ -38,6 +38,10 @@ CATEGORIES = [
     # "Travel" holds work-event travel (e.g. Uber to a work event) that the
     # employer did not reimburse. Tracked outside the 7 budget categories.
     "Travel",
+    # "Gifts" holds money received as gifts from family (e.g. transfers in from a
+    # relative's account outside our own USAA/NFCU accounts). Not income and not
+    # budget spend; tracked on its own.
+    "Gifts",
     # ATM cash activity, tracked as three separate lines so each is traceable:
     # withdrawals (cash out), fees (surcharges), rebates (fee refunds).
     "ATM Withdrawals", "ATM Fees", "ATM Rebates",

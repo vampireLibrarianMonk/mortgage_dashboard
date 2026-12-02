@@ -124,7 +124,7 @@ def _cmd_categories(_args) -> list[str]:
     # Extended (non-budget) spending categories = everything the store knows that
     # isn't one of the 7 budget cats or a tracking-only/special bucket.
     special = set(UNBUDGETED) | {
-        "Split", "Rewards", "Income", "Ignore", "Review", "Reference", "Uncategorized",
+        "Split", "Rewards", "Income", "Gifts", "Ignore", "Review", "Reference", "Uncategorized",
     }
     extended = [
         c for c in ts.CATEGORIES
