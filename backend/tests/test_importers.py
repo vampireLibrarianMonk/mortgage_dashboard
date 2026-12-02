@@ -88,6 +88,18 @@ def test_offset_pairing():
     assert txns["paypal_CCC333"].offset is False
 
 
+def test_to_store_dict_sign_convention():
+    # Store is expense-positive: non-offset rows are negated from statement sign,
+    # offset rows (card debits) keep theirs.
+    txns = {t.transaction_id: t for t in paypal.parse_text(SAMPLE_TEXT)}
+    purchase = txns["paypal_AAA111"]
+    assert purchase.offset is False and purchase.amount == -2.99
+    assert purchase.to_store_dict()["amount"] == 2.99
+    deposit = txns["paypal_DDD444"]
+    assert deposit.offset is True
+    assert deposit.to_store_dict()["amount"] == deposit.amount
+
+
 def test_reader_matches_by_filename_and_header():
     r = paypal.PayPalPdfReader()
     assert r.matches("statement-Jul-2026.pdf", b"")
