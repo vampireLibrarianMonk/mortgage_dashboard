@@ -7,8 +7,6 @@ added in later phases.
 """
 from __future__ import annotations
 
-from __future__ import annotations
-
 import re
 
 from tax.extraction.providers import ExtractedKV

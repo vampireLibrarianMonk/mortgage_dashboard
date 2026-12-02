@@ -453,7 +453,7 @@ def main() -> None:
     parser.add_argument('--pdf-password', default='',
                         help='password for password-protected PDFs')
     parser.add_argument('--skip', default='',
-                        help='comma-separated filename substrings to skip');
+                        help='comma-separated filename substrings to skip')
     parser.add_argument('--force', action='store_true',
                         help='re-extract every stored document of the year, even extracted ones')
     args = parser.parse_args()
@@ -462,13 +462,3 @@ def main() -> None:
 
 if __name__ == '__main__':
     main()
-
-
-
-
-
-
-
-
-
-

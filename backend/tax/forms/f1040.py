@@ -263,12 +263,12 @@ def _va_card_summary_rows(run: list[float]) -> dict | None:
             break
     if taxable is None:
         return None
-    sta = net = None
+    net = None
     for s in run:
         if 0 < s < min(tax, 1000):
             target = round(tax - s, 2)
             if any(abs(x - target) <= 0.005 for x in run):
-                sta, net = s, target
+                net = target
                 break
     if net is None:
         net = tax
@@ -525,11 +525,12 @@ def extract_f1040_facts(
 
         # A state block (e.g. Virginia Form 760): slug-stable state facts.
         slug = _SLUG_ABBR.get(jurisdiction.lower(), jurisdiction.lower().replace(" ", ""))
-        st_add = lambda code, value, money=True: add(
-            f"ret_st_{slug}_{code}",
-            f"As-filed {jurisdiction} {code.replace('_', ' ')}",
-            value, money=money,
-        )
+        def st_add(code, value, money=True, slug=slug, jurisdiction=jurisdiction):
+            add(
+                f"ret_st_{slug}_{code}",
+                f"As-filed {jurisdiction} {code.replace('_', ' ')}",
+                value, money=money,
+            )
         st_seen: set[str] = set()
         st_vals: dict[str, str] = {}
         state_name_done = False

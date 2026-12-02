@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tax.extraction.providers import ExtractedKV
-from tax.forms.f1040 import extract_f1040_facts, _state_blocks
+from tax.forms.f1040 import _state_blocks, extract_f1040_facts
 from tax.models import ExtractionMethod
 
 

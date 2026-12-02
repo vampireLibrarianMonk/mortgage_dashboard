@@ -53,6 +53,9 @@ ignore = ["E501"]
 # be noise and must not break dispatch.
 "**/importers/__init__.py" = ["S112"]
 "**/importers/orders.py" = ["S112"]
+# The OCR ingest script skips a page image Textract cannot read and continues with
+# the next page (S112) so one bad page never aborts a whole tax-year batch.
+"**/scripts/tax_year_ingest.py" = ["S112"]
 # The order-service module does a deliberate late import to avoid a circular
 # import with the importers package (E402).
 "**/importers/order_service.py" = ["E402"]

@@ -5,8 +5,9 @@ DATA_DIR + Fernet key to tmp. balances_store computed BALANCES_PATH from the rea
 DATA_DIR at import, so we additionally redirect it here to the tmp dir.
 """
 
-import balances_store as bs
 import pytest
+
+import balances_store as bs
 
 
 @pytest.fixture(autouse=True)
