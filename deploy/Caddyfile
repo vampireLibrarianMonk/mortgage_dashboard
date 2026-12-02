@@ -12,4 +12,3 @@ http://app.mortgage-dashboard:80 {
 http://app.life_planning:80 {
 	reverse_proxy 127.0.0.1:9002
 }
-
