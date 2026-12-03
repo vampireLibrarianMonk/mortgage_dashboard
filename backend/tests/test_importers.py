@@ -22,7 +22,7 @@ SAMPLE_TEXT = """You have money waiting:  USD 1.66. Log in to accept it
 Statement Period PayPal Account ID
 Jul 1, 2026 - Jul 31, 2026 user@example.com
 DATE DESCRIPTION CURRENCY AMOUNT FEES TOTAL*
-06/10/2026 PreApproved Payment Bill User Payment:
+03/10/2026 PreApproved Payment Bill User Payment:
 Apple Services
   USAA FEDERAL SAVINGS BANK -
   Checking x-0000                                         2.99
@@ -122,12 +122,23 @@ def patch_pdf(monkeypatch):
 
 def test_preview_applies_data_start_filter(patch_pdf):
     pv = service.preview_files(_sample_files())
-    # AAA111 is dated 06/10 (before 2026-06-18) -> excluded.
+    # AAA111 is dated 03/10 (before the 2026-04-02 ledger start) -> excluded.
     assert len(pv.pre_start) == 1
     imported_ids = {r["transaction_id"] for r in pv.to_import}
     assert "paypal_AAA111" not in imported_ids
     # The three July rows survive.
     assert imported_ids == {"paypal_BBB222", "paypal_CCC333", "paypal_DDD444"}
+
+
+@pytest.mark.parametrize("day,pre_start", [("04/01/2026", 1), ("04/02/2026", 0)])
+def test_data_start_boundary_is_house_closing_date(monkeypatch, day, pre_start):
+    # The ledger starts on the closing date 2026-04-02: that day is kept, the day before is not.
+    from importers import DATA_START
+    assert DATA_START.isoformat() == "2026-04-02"
+    monkeypatch.setattr(paypal, "_extract_text",
+                        lambda data: SAMPLE_TEXT.replace("03/10/2026", day))
+    pv = service.preview_files(_sample_files())
+    assert len(pv.pre_start) == pre_start
 
 
 def test_preview_marks_offset_ignore(patch_pdf):

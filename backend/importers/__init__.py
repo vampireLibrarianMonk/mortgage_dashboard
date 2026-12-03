@@ -34,12 +34,12 @@ from dataclasses import dataclass, field
 # Shared constants
 # --------------------------------------------------------------------------- #
 
-# Hard data-start boundary. Statement history before this date is partial (the
-# user began tracking mid-June 2026), so importing those rows unfiltered would
-# skew monthly budgets/actuals. Rows dated before this are dropped by default
+# Hard data-start boundary: the house closing date (2026-04-02), where the ledger
+# starts. Statement history before this date is out of scope, so importing those
+# rows unfiltered would skew monthly budgets/actuals. Rows dated before this are dropped by default
 # (or annotated as pre-start) rather than merged. Single source of truth -
 # everything that filters imported history references this constant.
-DATA_START = dt.date(2026, 6, 18)
+DATA_START = dt.date(2026, 4, 2)
 
 
 # --------------------------------------------------------------------------- #
