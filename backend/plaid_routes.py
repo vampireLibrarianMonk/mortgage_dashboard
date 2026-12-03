@@ -120,17 +120,21 @@ class LinkTokenResponse(BaseModel):
 
 
 @router.post("/link-token", response_model=LinkTokenResponse)
-def create_link_token():
+def create_link_token(kind: str = "bank"):
     """Create a link_token for initializing Plaid Link in the browser.
 
-    Read-only scope: we request Transactions only. Balances is available on any
-    Item without a separate product, so it needs no extra scope here.
+    Read-only scope. kind="bank" requests Transactions (Balances needs no extra
+    product). kind="investments" requests Investments only, for brokerages such
+    as Fidelity that do not offer Transactions.
     """
+    if kind not in ("bank", "investments"):
+        raise HTTPException(status_code=400, detail="kind must be bank or investments.")
+    product = "investments" if kind == "investments" else "transactions"
     client = _client()
     req = LinkTokenCreateRequest(
         user=LinkTokenCreateRequestUser(client_user_id="mortgage-dashboard-user"),
         client_name="Mortgage Dashboard",
-        products=[Products("transactions")],
+        products=[Products(product)],
         country_codes=[CountryCode("US")],
         language="en",
     )
@@ -139,7 +143,7 @@ def create_link_token():
     except Exception as e:  # plaid.ApiException and friends
         logger.error("link_token_create failed (env=%s): %s", get_plaid_env(), e)
         raise HTTPException(status_code=502, detail="Plaid link_token_create failed; see server logs.") from e
-    logger.info("link_token_create OK (env=%s, products=[transactions])", get_plaid_env())
+    logger.info("link_token_create OK (env=%s, products=[%s])", get_plaid_env(), product)
     return LinkTokenResponse(link_token=resp["link_token"])
 
 
@@ -351,6 +355,60 @@ def get_balances(slug: str):
             "available": bal["available"],
         })
     return {"slug": slug, "accounts": accounts}
+
+
+@router.get("/holdings/{slug}")
+def get_holdings(slug: str):
+    """Return live investment holdings for one linked brokerage item (read-only).
+
+    Nothing is persisted: each call asks Plaid, so positions are as current as
+    Plaid's last pull from the institution.
+    """
+    from plaid.model.investments_holdings_get_request import InvestmentsHoldingsGetRequest
+
+    client = _client()
+    access_token = store.get_access_token(slug)
+    if access_token is None:
+        raise HTTPException(status_code=404, detail=f"No connected item '{slug}'")
+    try:
+        resp = client.investments_holdings_get(InvestmentsHoldingsGetRequest(access_token=access_token))
+    except Exception as e:
+        code = _plaid_error_code(e)
+        if code == "PRODUCTS_NOT_SUPPORTED":
+            raise HTTPException(status_code=400, detail=f"'{slug}' was not linked with the Investments product.") from e
+        if code == "PRODUCT_NOT_READY":
+            raise HTTPException(status_code=409, detail="Plaid is still preparing this account's holdings. Try again shortly.") from e
+        logger.error("investments_holdings_get failed for '%s': %s", slug, e)
+        raise HTTPException(status_code=502, detail="Plaid investments_holdings_get failed; see server logs.") from e
+
+    securities = {s["security_id"]: s for s in resp["securities"]}
+    accounts = {
+        a["account_id"]: {
+            "account_id": a["account_id"],
+            "name": a["name"],
+            "subtype": str(a["subtype"]) if a.get("subtype") else None,
+            "mask": a.get("mask"),
+            "balance": a["balances"].get("current"),
+            "holdings": [],
+        }
+        for a in resp["accounts"]
+    }
+    for h in resp["holdings"]:
+        sec = securities.get(h["security_id"], {})
+        acct = accounts.get(h["account_id"])
+        if acct is None:
+            continue
+        acct["holdings"].append({
+            "name": sec.get("name"),
+            "ticker": sec.get("ticker_symbol"),
+            "type": sec.get("type"),
+            "quantity": h["quantity"],
+            "price": h["institution_price"],
+            "value": h["institution_value"],
+            "cost_basis": h.get("cost_basis"),
+            "currency": h.get("iso_currency_code"),
+        })
+    return {"slug": slug, "accounts": list(accounts.values())}
 
 
 @router.get("/balances-snapshot")

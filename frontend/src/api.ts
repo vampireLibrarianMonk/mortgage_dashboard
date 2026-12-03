@@ -273,8 +273,38 @@ export async function plaidItems(): Promise<PlaidItem[]> {
   return (data.items ?? data ?? []) as PlaidItem[];
 }
 
-export async function createLinkToken(): Promise<string> {
-  const res = await fetch(`${API_BASE}/plaid/link-token`, { method: "POST" });
+export interface Holding {
+  name: string | null;
+  ticker: string | null;
+  type: string | null;
+  quantity: number;
+  price: number;
+  value: number;
+  cost_basis: number | null;
+  currency: string | null;
+}
+
+export interface HoldingsAccount {
+  account_id: string;
+  name: string;
+  subtype: string | null;
+  mask: string | null;
+  balance: number | null;
+  holdings: Holding[];
+}
+
+export async function plaidHoldings(slug: string): Promise<HoldingsAccount[]> {
+  const res = await fetch(`${API_BASE}/plaid/holdings/${encodeURIComponent(slug)}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.detail ?? `holdings failed: ${res.status}`);
+  }
+  const data = await res.json();
+  return data.accounts as HoldingsAccount[];
+}
+
+export async function createLinkToken(kind: "bank" | "investments" = "bank"): Promise<string> {
+  const res = await fetch(`${API_BASE}/plaid/link-token?kind=${kind}`, { method: "POST" });
   if (!res.ok) throw new Error(`link-token failed: ${res.status}`);
   const data = await res.json();
   return data.link_token as string;

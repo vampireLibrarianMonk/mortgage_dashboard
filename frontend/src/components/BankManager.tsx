@@ -4,6 +4,8 @@ import {
   plaidItems,
   createLinkToken,
   exchangePublicToken,
+  plaidHoldings,
+  type HoldingsAccount,
   type PlaidItem,
 } from "../api";
 
@@ -57,6 +59,19 @@ export default function BankManager() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [holdings, setHoldings] = useState<{ slug: string; accounts: HoldingsAccount[] } | null>(null);
+
+  async function viewHoldings(slug: string) {
+    setErr(null);
+    try {
+      setHoldings({ slug, accounts: await plaidHoldings(slug) });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  const money = (n: number | null) =>
+    n == null ? "-" : n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
   async function refresh() {
     try {
@@ -73,7 +88,7 @@ export default function BankManager() {
     void refresh();
   }, []);
 
-  async function connect() {
+  async function connect(kind: "bank" | "investments" = "bank") {
     setErr(null);
     setMsg(null);
     const name = bankName.trim();
@@ -84,7 +99,7 @@ export default function BankManager() {
     setBusy(true);
     try {
       const Plaid = await loadPlaidScript();
-      const token = await createLinkToken();
+      const token = await createLinkToken(kind);
       const handler = Plaid.create({
         token,
         onSuccess: async (publicToken: string) => {
@@ -131,11 +146,44 @@ export default function BankManager() {
             <li key={it.slug}>
               <span className="bank-name">{it.name}</span>
               <span className="bank-slug">{it.slug}</span>
+              <button type="button" className="bank-btn" onClick={() => void viewHoldings(it.slug)}>
+                Holdings
+              </button>
             </li>
           ))}
         </ul>
       ) : (
         <p className="bank-empty">No banks connected yet.</p>
+      )}
+
+      {holdings && (
+        <div className="bank-holdings">
+          <h3>Holdings: {holdings.slug}</h3>
+          {holdings.accounts.map((a) => (
+            <div key={a.account_id}>
+              <h4>
+                {a.name}
+                {a.mask ? ` ••${a.mask}` : ""} ({money(a.balance)})
+              </h4>
+              <table>
+                <thead>
+                  <tr><th>Security</th><th>Qty</th><th>Price</th><th>Value</th><th>Cost basis</th></tr>
+                </thead>
+                <tbody>
+                  {a.holdings.map((h, i) => (
+                    <tr key={i}>
+                      <td>{h.ticker ?? h.name}</td>
+                      <td>{h.quantity}</td>
+                      <td>{money(h.price)}</td>
+                      <td>{money(h.value)}</td>
+                      <td>{money(h.cost_basis)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        </div>
       )}
 
       <div className="bank-connect">
@@ -157,9 +205,17 @@ export default function BankManager() {
             type="button"
             className="bank-btn"
             disabled={busy || !configured}
-            onClick={connect}
+            onClick={() => connect("bank")}
           >
             {busy ? "Connecting…" : "Connect with Plaid"}
+          </button>
+          <button
+            type="button"
+            className="bank-btn"
+            disabled={busy || !configured}
+            onClick={() => connect("investments")}
+          >
+            Connect investment account
           </button>
         </div>
         {msg && <p className="bank-msg">{msg}</p>}
