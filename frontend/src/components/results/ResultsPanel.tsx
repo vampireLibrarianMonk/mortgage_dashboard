@@ -84,7 +84,7 @@ export default function ResultsPanel({ result, purchaseMode, discretionary, prof
         )}
       </section>
 
-      <BudgetVsActual result={r} />
+      <BudgetVsActual result={r} profileId={profileId} />
 
       <InitialHouseRepair profileId={profileId} />
 

@@ -212,3 +212,34 @@ def test_endpoint_scopes_repair_by_profile(tmp_path, monkeypatch):
     assert empty["initial_house_repair"] == {
         "total": 0.0, "by_year": {}, "items": [], "count": 0,
     }
+
+
+def test_endpoint_scopes_budget_actuals_by_profile(tmp_path, monkeypatch):
+    """Budget months/years for ?profile= = that profile's tagged rows + untagged
+    rows; rows tagged to another profile never leak in; repairs stay out."""
+    from starlette.testclient import TestClient
+
+    import main
+    import plaid_routes
+
+    out = tmp_path / "actuals.json"
+    monkeypatch.setattr(actuals, "actuals_path", lambda: out)
+    monkeypatch.setattr(plaid_routes, "_actuals_path", lambda: out)
+    actuals.export_actuals([
+        _txn(category="Household", amount=100.0),                        # untagged
+        _txn(category="Household", amount=10.0, profile_id="aaaa1111"),
+        _txn(category="Household", amount=1000.0, profile_id="bbbb2222", month=8, date="2026-08-01"),
+        _txn(category="Initial House Repair", amount=500.0, profile_id="aaaa1111"),
+    ])
+    client = TestClient(main.app)
+    a = client.get("/plaid/actuals", params={"profile": "aaaa1111"}).json()
+    assert [m["month"] for m in a["months"]] == ["2026-07"]
+    assert a["months"][0]["categories"]["Household"] == pytest.approx(110.0)
+    assert a["years"][0]["categories"]["Household"] == pytest.approx(110.0)
+    b = client.get("/plaid/actuals", params={"profile": "bbbb2222"}).json()
+    assert [m["month"] for m in b["months"]] == ["2026-07", "2026-08"]
+    assert b["months"][1]["categories"]["Household"] == pytest.approx(1000.0)
+    assert "untagged" not in a and "by_profile" not in a
+    # Unknown profile: only untagged rows.
+    n = client.get("/plaid/actuals", params={"profile": "nope9999"}).json()
+    assert n["months"][0]["categories"]["Household"] == pytest.approx(100.0)

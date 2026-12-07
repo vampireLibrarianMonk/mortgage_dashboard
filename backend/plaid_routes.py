@@ -112,6 +112,15 @@ def actuals(profile: str | None = None):
     if profile is not None:
         by_profile = data.get("initial_house_repair_by_profile", {})
         data["initial_house_repair"] = by_profile.get(profile, dict(_EMPTY_REPAIR))
+        # Budget actuals: this profile's tagged rows plus untagged (legacy) rows;
+        # rows tagged to other profiles are excluded. Files written before the
+        # scoped blocks existed keep the global months/years.
+        if "untagged" in data:
+            from actuals import merge_scoped
+            data["months"], data["years"] = merge_scoped(
+                data["untagged"], data.get("by_profile", {}).get(profile, {}))
+    data.pop("untagged", None)
+    data.pop("by_profile", None)
     return {"available": True, **data}
 
 

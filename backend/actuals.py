@@ -128,8 +128,8 @@ def _repair_items(txns: list[dict]) -> list[dict]:
     return _repair_block(txns)["items"]
 
 
-def export_actuals(txns: list[dict]) -> None:
-    """Write plaid_actuals.json (aggregates only) from user-categorized txns."""
+def _aggregate(txns: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Per-month and per-year budget-category totals (+ unbudgeted outflow)."""
     by_month = defaultdict(lambda: defaultdict(float))
     by_year = defaultdict(lambda: defaultdict(float))
     um, uy = defaultdict(float), defaultdict(float)
@@ -146,6 +146,48 @@ def export_actuals(txns: list[dict]) -> None:
 
     def cats(d):
         return {c: round(d.get(c, 0.0), 2) for c in BUDGET_CATEGORIES}
+
+    months = [{"month": mk, "categories": cats(by_month[mk]), "unbudgeted_outflow": round(um.get(mk, 0.0), 2)}
+              for mk in sorted(set(by_month) | set(um))]
+    years = [{"year": y, "categories": cats(by_year[y]), "unbudgeted_outflow": round(uy.get(y, 0.0), 2)}
+             for y in sorted(set(by_year) | set(uy))]
+    return months, years
+
+
+def merge_scoped(*parts: dict) -> tuple[list[dict], list[dict]]:
+    """Sum several {"months", "years"} aggregates (e.g. untagged rows + one
+    profile's tagged rows) into one months/years pair, sorted by period."""
+    def merge(key: str, id_key: str) -> list[dict]:
+        acc: dict[str, dict] = {}
+        for part in parts:
+            for row in part.get(key, []):
+                cur = acc.setdefault(row[id_key], {
+                    id_key: row[id_key],
+                    "categories": {c: 0.0 for c in BUDGET_CATEGORIES},
+                    "unbudgeted_outflow": 0.0,
+                })
+                for c in BUDGET_CATEGORIES:
+                    cur["categories"][c] = round(cur["categories"][c] + row["categories"].get(c, 0.0), 2)
+                cur["unbudgeted_outflow"] = round(cur["unbudgeted_outflow"] + row["unbudgeted_outflow"], 2)
+        return [acc[k] for k in sorted(acc)]
+    return merge("months", "month"), merge("years", "year")
+
+
+def export_actuals(txns: list[dict]) -> None:
+    """Write plaid_actuals.json (aggregates only) from user-categorized txns."""
+    months, years = _aggregate(txns)
+
+    # Budget actuals by profile scope: rows tagged to a profile feed only that
+    # profile; untagged rows are kept apart so the endpoint can apply the
+    # untagged-rows convention (they count for every profile, as before).
+    scoped_rows: dict[str, list[dict]] = defaultdict(list)
+    for t in txns:
+        scoped_rows[t.get("profile_id") or ""].append(t)
+    scoped = {}
+    for pid, rows in scoped_rows.items():
+        m, y = _aggregate(rows)
+        scoped[pid] = {"months": m, "years": y}
+    untagged = scoped.pop("", {"months": [], "years": []})
 
     # Global repair block (grand total across all properties) — kept for
     # back-compat with any caller that reads the flat `initial_house_repair`.
@@ -169,10 +211,10 @@ def export_actuals(txns: list[dict]) -> None:
     out = {
         "available": True,
         "generated_from_count": len(txns),
-        "months": [{"month": mk, "categories": cats(by_month[mk]), "unbudgeted_outflow": round(um.get(mk, 0.0), 2)}
-                   for mk in sorted(set(by_month) | set(um))],
-        "years": [{"year": y, "categories": cats(by_year[y]), "unbudgeted_outflow": round(uy.get(y, 0.0), 2)}
-                  for y in sorted(set(by_year) | set(uy))],
+        "months": months,
+        "years": years,
+        "untagged": untagged,
+        "by_profile": scoped,
         "initial_house_repair": initial_house_repair,
         "initial_house_repair_by_profile": initial_house_repair_by_profile,
     }

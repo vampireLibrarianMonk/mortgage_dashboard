@@ -4,6 +4,8 @@ import type { CalculateResponse } from "../../types";
 
 interface Props {
   result: CalculateResponse;
+  // Active profile (property) id; actuals are fetched scoped to it.
+  profileId?: string | null;
 }
 
 const CATS: (keyof ActualsCategoryTotals)[] = [
@@ -24,15 +26,25 @@ const monthLabel = (mk: string) => {
   return `${name} ${y}`;
 };
 
-export default function BudgetVsActual({ result }: Props) {
+export default function BudgetVsActual({ result, profileId }: Props) {
   const [actuals, setActuals] = useState<PlaidActuals | null>(null);
   const [error, setError] = useState<string | null>(null);
   // "" = YTD (all months); otherwise a month key like "2026-09".
   const [period, setPeriod] = useState<string>("");
 
   useEffect(() => {
-    plaidActuals().then(setActuals).catch((e) => setError(e instanceof Error ? e.message : String(e)));
-  }, []);
+    // New profile: drop the previous profile's numbers and period before refetching.
+    let cancelled = false;
+    setActuals(null);
+    setError(null);
+    setPeriod("");
+    // No profile: template only. Never request (or show) any profile's data.
+    if (!profileId) return () => { cancelled = true; };
+    plaidActuals(profileId)
+      .then((a) => { if (!cancelled) setActuals(a); })
+      .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : String(e)); });
+    return () => { cancelled = true; };
+  }, [profileId]);
 
   // Map the app's computed monthly totals to the pipeline's category names.
   // Mortgage here = planned mortgage outflow (P&I + escrow + extra principal).
@@ -46,9 +58,10 @@ export default function BudgetVsActual({ result }: Props) {
     Discretionary: result.discretionary_total_monthly,
   };
 
-  if (error) return null; // stay quiet if the endpoint isn't reachable
-  if (!actuals) return null;
-  if (!actuals.available || actuals.years.length === 0) {
+  const isTemplate = !profileId;
+  if (!isTemplate && error) return null; // stay quiet if the endpoint isn't reachable
+  if (!isTemplate && !actuals) return null;
+  if (!isTemplate && actuals && (!actuals.available || actuals.years.length === 0)) {
     return (
       <section>
         <h3>Budget vs Actual</h3>
@@ -61,21 +74,24 @@ export default function BudgetVsActual({ result }: Props) {
 
   // The selected period: a single month, or YTD (all months summed). The budget
   // target scales by how many months the period covers (monthly target x N).
-  const selectedMonth = period ? actuals.months.find((m) => m.month === period) : null;
+  const months = isTemplate || !actuals ? [] : actuals.months;
+  const selectedMonth = period ? months.find((m) => m.month === period) : null;
   const isYtd = !period;
-  const periodMonthCount = isYtd ? (actuals.months.length || 1) : 1;
+  const periodMonthCount = isYtd ? (months.length || 1) : 1;
   const catActual = (c: keyof ActualsCategoryTotals): number => {
     if (selectedMonth) return selectedMonth.categories[c] ?? 0;
     // YTD: sum every month (years[] only covers a single year; summing months is
     // correct across any span of available history).
-    return actuals.months.reduce((s, m) => s + (m.categories[c] ?? 0), 0);
+    return months.reduce((s, m) => s + (m.categories[c] ?? 0), 0);
   };
   const unbudgeted = selectedMonth
     ? selectedMonth.unbudgeted_outflow
-    : actuals.months.reduce((s, m) => s + m.unbudgeted_outflow, 0);
+    : months.reduce((s, m) => s + m.unbudgeted_outflow, 0);
   const budgetLabel = isYtd ? "Budget (YTD)" : "Budget";
   const actualLabel = isYtd ? "Actual (YTD)" : "Actual";
-  const heading = isYtd
+  const heading = isTemplate
+    ? "YTD"
+    : isYtd
     ? `YTD — ${periodMonthCount} month${periodMonthCount === 1 ? "" : "s"}`
     : monthLabel(period);
 
@@ -87,15 +103,16 @@ export default function BudgetVsActual({ result }: Props) {
           Period{" "}
           <select value={period} onChange={(e) => setPeriod(e.target.value)}>
             <option value="">Year to date (all months)</option>
-            {actuals.months.map((m) => (
+            {months.map((m) => (
               <option key={m.month} value={m.month}>{monthLabel(m.month)}</option>
             ))}
           </select>
         </label>
       </div>
       <p className="section-hint">
-        Actuals from linked banks (aggregated), compared against the loaded profile's budget.
-        Positive variance = over budget.
+        {isTemplate
+          ? "Select a profile to see actuals."
+          : "Actuals from linked banks (aggregated), compared against the loaded profile's budget. Positive variance = over budget."}
       </p>
       <dl className="bva-grid">
         <div className="bva-head">
@@ -127,7 +144,7 @@ export default function BudgetVsActual({ result }: Props) {
         </p>
       )}
       <p className="section-hint">
-        {isYtd
+        {isTemplate ? "Budget shown is one month of the loaded plan; actuals appear once a profile is selected." : isYtd
           ? `Covering ${periodMonthCount} month${periodMonthCount === 1 ? "" : "s"} of available bank history.`
           : "Single-month view. Switch the period selector for other months or year-to-date."}
       </p>
