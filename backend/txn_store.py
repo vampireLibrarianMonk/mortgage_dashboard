@@ -105,7 +105,21 @@ def load_transactions() -> list[dict]:
     return _read_enc(TXN_PATH, [])
 
 
+# Every Initial House Repair row belongs to a property. Rows created without a
+# profile (set_category, rule categorization on import, splits) default to a
+# fixed default profile so they never fall into an invisible "unassigned"
+# bucket; set_property can still re-point a row to another profile.
+DEFAULT_REPAIR_PROFILE = "d316132a"
+def _is_repair_row(t: dict) -> bool:
+    if t.get("category") == "Initial House Repair":
+        return True
+    return t.get("category") == "Split" and any(
+        c.get("category") == "Initial House Repair" for c in t.get("split_children", [])
+    )
 def save_transactions(txns: list[dict]) -> None:
+    for t in txns:
+        if not t.get("profile_id") and _is_repair_row(t):
+            t["profile_id"] = DEFAULT_REPAIR_PROFILE
     _write_enc(TXN_PATH, txns)
 
 

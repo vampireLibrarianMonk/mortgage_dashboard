@@ -494,3 +494,36 @@ def test_recategorize_ignores_non_split_rows(make_txn):
     ts.add_rule("costco", "Household")
     # No split children to touch; returns 0 and does not error.
     assert ts.recategorize_split_children() == 0
+
+# --- Initial House Repair is always tied to a profile ---------------------------
+
+def test_set_category_repair_defaults_to_default_profile(make_txn):
+    ts.save_transactions([make_txn("t1", "Roofer", 500.0)])
+    ts.set_category("roofer", "Initial House Repair")
+    t = ts.load_transactions()[0]
+    assert t["profile_id"] == ts.DEFAULT_REPAIR_PROFILE
+
+
+def test_repair_keeps_explicit_profile_and_non_repair_stays_untagged(make_txn):
+    ts.save_transactions([make_txn("t1", "Roofer", 500.0), make_txn("t2", "Costco", 5.0)])
+    ts.set_category("roofer", "Initial House Repair")
+    ts.set_property("roofer", "other123")
+    ts.set_category("costco", "Household")
+    by_id = {t["transaction_id"]: t for t in ts.load_transactions()}
+    assert by_id["t1"]["profile_id"] == "other123"
+    assert "profile_id" not in by_id["t2"]
+
+
+def test_rule_categorized_repair_on_import_is_tagged(make_txn):
+    ts.add_rule("roofer", "Initial House Repair")
+    ts.upsert_transactions([make_txn("t1", "Roofer Inc", 900.0, raw=True)])
+    assert ts.load_transactions()[0]["profile_id"] == ts.DEFAULT_REPAIR_PROFILE
+
+
+def test_split_with_repair_child_is_tagged(make_txn):
+    ts.save_transactions([make_txn("t1", "Hardware", 100.0)])
+    ts.split_transaction("t1", [
+        {"amount": 60.0, "category": "Initial House Repair", "note": "pipe"},
+        {"amount": 40.0, "category": "Household", "note": "mop"},
+    ])
+    assert ts.load_transactions()[0]["profile_id"] == ts.DEFAULT_REPAIR_PROFILE

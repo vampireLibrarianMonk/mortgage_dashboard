@@ -36,6 +36,8 @@ export default function InitialHouseRepair({ profileId }: Props) {
 
   useEffect(() => {
     let cancelled = false;
+    // No active profile: show the blank skeleton, never the global total.
+    if (!profileId) { setIhr(EMPTY); return; }
     plaidActuals(profileId)
       .then((a) => { if (!cancelled) setIhr(a.initial_house_repair ?? EMPTY); })
       .catch(() => { if (!cancelled) setIhr(EMPTY); });
