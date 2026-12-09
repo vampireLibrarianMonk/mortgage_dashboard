@@ -11,6 +11,7 @@ from calculations import calculate
 from console_routes import router as console_router
 from models import CalculateRequest, CalculateResponse
 from plaid_routes import router as plaid_router
+from subscription_routes import router as subscription_router
 from tax.routes import router as tax_router
 
 app = FastAPI(title="Mortgage Dashboard API")
@@ -29,6 +30,7 @@ app.add_middleware(
 app.include_router(plaid_router)
 app.include_router(console_router)
 app.include_router(tax_router)
+app.include_router(subscription_router)
 
 
 @app.post("/calculate", response_model=CalculateResponse)
