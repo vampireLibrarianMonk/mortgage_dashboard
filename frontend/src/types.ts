@@ -541,3 +541,182 @@ export interface HouseholdReconciliation {
   totals: HouseholdTotals;
   summary: string;
 }
+
+// ---- Subscriptions tab (money is integer cents; see backend/subscription_models.py) ----
+
+export type SubStatus = "active" | "trial" | "paused" | "cancelled" | "expired" | "unknown";
+export type SubAutoRenew = "on" | "off" | "unknown";
+export type SubInterval = "weekly" | "monthly" | "quarterly" | "semiannual" | "annual" | "custom";
+export type SubClassification = "mandatory" | "discretionary" | "unknown";
+export type SubAccess = "yes" | "no" | "unknown";
+export type SubDisplay = "Active" | "Trial" | "Paused" | "Ending soon" | "Cancelled" | "Expired" | "Unknown";
+export type SubConfidence = "confirmed" | "estimated";
+export type SubLifecycleAction =
+  | "cancel"
+  | "pause"
+  | "resume"
+  | "mark_expired"
+  | "reactivate"
+  | "start_trial"
+  | "verify";
+
+export interface SubEvaluation {
+  current_access: SubAccess;
+  future_commitment: SubAccess;
+  display: SubDisplay;
+  needs_review_reasons: string[];
+  potential_first_charge?: boolean | string | null;
+}
+
+export interface Subscription {
+  id: string;
+  service_name: string;
+  provider: string | null;
+  plan: string | null;
+  category: string | null;
+  classification: SubClassification;
+  subscriber: string | null;
+  status: SubStatus;
+  auto_renew: SubAutoRenew;
+  price_cents: number | null;
+  currency: string;
+  interval: SubInterval;
+  custom_count: number | null;
+  custom_unit: "week" | "month" | null;
+  start_date: string | null;
+  cancellation_requested_on: string | null;
+  access_expires_on: string | null;
+  trial_ends_on: string | null;
+  next_renewal_date: string | null;
+  next_renewal_confidence: SubConfidence | null;
+  payment_source: string | null;
+  management_url: string | null;
+  notes: string | null;
+  version: number;
+  archived: boolean;
+  last_verified: string | null;
+  created_at: string;
+  updated_at: string;
+  evaluation: SubEvaluation;
+  monthly_equivalent_cents: number | null;
+  net_actual_cents: number;
+  last_payment_date: string | null;
+  next_renewal: { date: string; confidence: SubConfidence } | null;
+}
+
+/** Fields accepted when creating a subscription (POST). */
+export interface SubscriptionCreate {
+  service_name: string;
+  provider?: string | null;
+  plan?: string | null;
+  category?: string | null;
+  classification?: SubClassification;
+  subscriber?: string | null;
+  status?: SubStatus;
+  auto_renew?: SubAutoRenew;
+  price_cents?: number | null;
+  currency?: string;
+  interval?: SubInterval;
+  custom_count?: number | null;
+  custom_unit?: "week" | "month" | null;
+  start_date?: string | null;
+  trial_ends_on?: string | null;
+  access_expires_on?: string | null;
+  next_renewal_date?: string | null;
+  next_renewal_confidence?: SubConfidence | null;
+  payment_source?: string | null;
+  management_url?: string | null;
+  notes?: string | null;
+}
+
+/** Partial edit (PATCH). Only sent keys change; null clears an optional field. */
+export type SubscriptionPatch = Partial<Omit<SubscriptionCreate, "status">> & { expected_version: number };
+
+export interface SubLifecycleRequest {
+  action: SubLifecycleAction;
+  effective_date?: string | null;
+  access_expires_on?: string | null;
+  trial_ends_on?: string | null;
+  auto_renew?: SubAutoRenew | null;
+  note?: string | null;
+  expected_version?: number | null;
+}
+
+export interface SubPayment {
+  id: string;
+  subscription_id: string;
+  kind: "payment" | "refund";
+  amount_cents: number;
+  currency: string;
+  date: string;
+  refund_of: string | null;
+  transaction_id: string | null;
+  idempotency_key: string | null;
+  source: "manual" | "transaction";
+  verified: boolean;
+  voided: boolean;
+  voided_at: string | null;
+  note: string | null;
+  created_at: string;
+}
+
+export type SubPaymentResult = SubPayment & { duplicate: boolean };
+
+export interface SubPaymentRequest {
+  kind: "payment" | "refund";
+  amount_cents: number;
+  currency?: string;
+  date: string;
+  refund_of?: string | null;
+  idempotency_key?: string | null;
+  note?: string | null;
+}
+
+export interface SubLinkRequest {
+  transaction_id: string;
+  refund_of?: string | null;
+  idempotency_key?: string | null;
+}
+
+export interface SubLifecycleEvent {
+  id: string;
+  subscription_id: string;
+  type: string;
+  effective_date: string | null;
+  at: string;
+  old: Record<string, unknown> | null;
+  new: Record<string, unknown> | null;
+  note: string | null;
+}
+
+export interface SubCurrencySummary {
+  current_access_count: number;
+  unknown_access_count: number;
+  needs_review_count: number;
+  monthly_run_rate_cents: number;
+  annualized_cents: number;
+  actual_ytd_cents: number;
+  renewals_next_30: number;
+  renewals_next_30_cents: number;
+  incomplete: { unknown_price: number; unknown_auto_renew: number };
+}
+
+export interface SubSummary {
+  as_of: string;
+  currencies: Record<string, SubCurrencySummary>;
+}
+
+export interface SubRenewal {
+  subscription_id: string;
+  service_name: string;
+  date: string;
+  confidence: SubConfidence;
+  price_cents: number | null;
+  currency: string;
+}
+
+export interface SubRenewalsResponse {
+  as_of: string;
+  days: number;
+  renewals: SubRenewal[];
+}

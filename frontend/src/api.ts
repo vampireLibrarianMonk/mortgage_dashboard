@@ -1,4 +1,17 @@
 import type {
+  SubLifecycleEvent,
+  SubLifecycleRequest,
+  SubLinkRequest,
+  SubPayment,
+  SubPaymentRequest,
+  SubPaymentResult,
+  SubRenewalsResponse,
+  SubSummary,
+  Subscription,
+  SubscriptionCreate,
+  SubscriptionPatch,
+} from "./types";
+import type {
   CalculateRequest,
   CalculateResponse,
   DocStage,
@@ -505,3 +518,98 @@ export async function taxReconcile(year: number): Promise<TaxReconcileResult> {
   if (!res.ok) throw new Error(`tax reconcile failed: ${res.status}`);
   return res.json();
 }
+
+// ---- Subscriptions tab ----
+
+/** Error from the subscriptions API carrying the HTTP status and the server detail. */
+export class ApiError extends Error {
+  status: number;
+  detail: string;
+  constructor(status: number, detail: string) {
+    super(detail || `Request failed (${status})`);
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+function detailText(body: unknown): string {
+  if (!body || typeof body !== "object" || !("detail" in body)) return "";
+  const d = (body as { detail: unknown }).detail;
+  if (typeof d === "string") return d;
+  if (Array.isArray(d)) {
+    return d
+      .map((e) => {
+        if (e && typeof e === "object" && "msg" in e) {
+          const loc = Array.isArray((e as { loc?: unknown }).loc)
+            ? ((e as { loc: unknown[] }).loc.filter((p) => p !== "body").join(".") + ": ")
+            : "";
+          return loc + String((e as { msg: unknown }).msg);
+        }
+        return "";
+      })
+      .filter(Boolean)
+      .join("; ");
+  }
+  return "";
+}
+
+async function subRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/api/subscriptions${path}`, {
+      ...init,
+      headers: init?.body ? { "Content-Type": "application/json" } : undefined,
+    });
+  } catch {
+    throw new ApiError(0, "Could not reach the server.");
+  }
+  if (!res.ok) {
+    let detail = "";
+    try {
+      detail = detailText(await res.json());
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return (await res.json()) as T;
+}
+
+function subBody(method: string, payload?: unknown): RequestInit {
+  return payload === undefined ? { method } : { method, body: JSON.stringify(payload) };
+}
+
+export const listSubscriptions = () => subRequest<Subscription[]>("?archived=all");
+export const createSubscription = (body: SubscriptionCreate) =>
+  subRequest<Subscription>("", subBody("POST", body));
+export const getSubscription = (id: string) => subRequest<Subscription>(`/${encodeURIComponent(id)}`);
+export const patchSubscription = (id: string, body: SubscriptionPatch) =>
+  subRequest<Subscription>(`/${encodeURIComponent(id)}`, subBody("PATCH", body));
+export const subscriptionLifecycle = (id: string, body: SubLifecycleRequest) =>
+  subRequest<Subscription>(`/${encodeURIComponent(id)}/lifecycle`, subBody("POST", body));
+export const archiveSubscription = (id: string) =>
+  subRequest<Subscription>(`/${encodeURIComponent(id)}/archive`, subBody("POST"));
+export const restoreSubscription = (id: string) =>
+  subRequest<Subscription>(`/${encodeURIComponent(id)}/restore`, subBody("POST"));
+export const subscriptionHistory = (id: string) =>
+  subRequest<SubLifecycleEvent[]>(`/${encodeURIComponent(id)}/history`);
+export const subscriptionPayments = (id: string) =>
+  subRequest<SubPayment[]>(`/${encodeURIComponent(id)}/payments`);
+export const addSubscriptionPayment = (id: string, body: SubPaymentRequest) =>
+  subRequest<SubPaymentResult>(`/${encodeURIComponent(id)}/payments`, subBody("POST", body));
+export const linkSubscriptionTransaction = (id: string, body: SubLinkRequest) =>
+  subRequest<SubPaymentResult>(`/${encodeURIComponent(id)}/payments/link`, subBody("POST", body));
+export const voidSubscriptionPayment = (id: string, paymentId: string) =>
+  subRequest<SubPayment>(
+    `/${encodeURIComponent(id)}/payments/${encodeURIComponent(paymentId)}/void`,
+    subBody("POST"),
+  );
+export const unlinkSubscriptionPayment = (id: string, paymentId: string) =>
+  subRequest<SubPayment>(
+    `/${encodeURIComponent(id)}/payments/${encodeURIComponent(paymentId)}/unlink`,
+    subBody("POST"),
+  );
+export const subscriptionSummary = () => subRequest<SubSummary>("/summary");
+export const subscriptionRenewals = (days: number) =>
+  subRequest<SubRenewalsResponse>(`/renewals?days=${days}`);

@@ -20,6 +20,7 @@ import ProfileManager from "./components/ProfileManager";
 import TimelinePage from "./components/timeline/TimelinePage";
 import ScenarioTabs from "./components/timeline/ScenarioTabs";
 import TaxPrepPage from "./components/tax/TaxPrepPage";
+import SubscriptionsPage from "./components/subscriptions/SubscriptionsPage";
 import { saveProfile, systemRefresh } from "./api";
 import type { CalculateRequest, Classification, TimelinePlan } from "./types";
 import "./App.css";
@@ -32,7 +33,7 @@ export interface MDProps {
 /** Factory that maps a canonical line key + default into MDToggle props. */
 export type MakeMD = (key: string, defaultClass: Classification) => MDProps;
 
-type Page = "dashboard" | "console" | "banks" | "timeline" | "tax";
+type Page = "dashboard" | "console" | "banks" | "subscriptions" | "timeline" | "tax";
 
 // Each tab is a real URL path so tabs can be opened/bookmarked independently
 // (e.g. app.mortgage-dashboard/timeline). The backend serves index.html for any
@@ -41,13 +42,14 @@ const PAGE_PATHS: Record<Page, string> = {
   dashboard: "/",
   console: "/console",
   banks: "/banks",
+  subscriptions: "/subscriptions",
   timeline: "/timeline",
   tax: "/tax",
 };
 
 function pageFromPath(pathname: string): Page {
   const seg = pathname.replace(/^\/+/, "").split("/")[0].toLowerCase();
-  if (seg === "console" || seg === "banks" || seg === "timeline" || seg === "tax") return seg;
+  if (seg === "console" || seg === "banks" || seg === "subscriptions" || seg === "timeline" || seg === "tax") return seg;
   return "dashboard";
 }
 
@@ -223,6 +225,13 @@ function App() {
           </button>
           <button
             type="button"
+            className={page === "subscriptions" ? "page-tab active" : "page-tab"}
+            onClick={() => setPage("subscriptions")}
+          >
+            Subscriptions
+          </button>
+          <button
+            type="button"
             className={page === "timeline" ? "page-tab active" : "page-tab"}
             onClick={() => setPage("timeline")}
           >
@@ -262,6 +271,10 @@ function App() {
       ) : page === "banks" ? (
         <main className="banks-page">
           <BankManager />
+        </main>
+      ) : page === "subscriptions" ? (
+        <main className="subscriptions-page">
+          <SubscriptionsPage />
         </main>
       ) : page === "timeline" ? (
         <main className="timeline-page">
