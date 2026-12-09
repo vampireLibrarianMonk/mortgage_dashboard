@@ -54,3 +54,27 @@ def test_healthz_ok(client):
     resp = client.get("/healthz")
     assert resp.status_code == 200
     assert resp.json() == {"status": "ok"}
+
+
+def test_unknown_api_path_returns_json_404(client):
+    resp = client.get("/api/x")
+    assert resp.status_code == 404
+    assert resp.headers["content-type"].startswith("application/json")
+    assert "detail" in resp.json()
+
+
+@pytest.mark.parametrize("path", ["/api", "/api/"])
+def test_bare_api_path_returns_json_404(client, path):
+    resp = client.get(path)
+    assert resp.status_code == 404
+    assert resp.headers["content-type"].startswith("application/json")
+    assert "detail" in resp.json()
+
+
+@pytest.mark.skipif(not main._DIST_DIR.is_dir(),
+                    reason="frontend/dist not built; SPA serving inactive")
+@pytest.mark.parametrize("path", ["/subscriptions", "/some-client-side-route"])
+def test_non_api_paths_still_serve_html(client, path):
+    resp = client.get(path)
+    assert resp.status_code == 200
+    assert "<html" in resp.text.lower()

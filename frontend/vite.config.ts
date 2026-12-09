@@ -14,6 +14,7 @@ export default defineConfig({
       '/calculate': `http://localhost:${BACKEND_PORT}`,
       '/profiles': `http://localhost:${BACKEND_PORT}`,
       '/plaid': `http://localhost:${BACKEND_PORT}`,
+      '/api': `http://localhost:${BACKEND_PORT}`,
     },
   },
 })

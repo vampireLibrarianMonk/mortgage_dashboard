@@ -18,6 +18,9 @@ known-first-party = [
     "calculations", "models", "profiles_store", "txn_store", "actuals",
     "console_routes", "plaid_routes", "plaid_client", "credential_store",
     "main", "importers", "mailbox",
+    "money", "encstore", "subscription_models", "subscription_store",
+    "subscription_service", "subscription_calculations", "subscription_routes",
+    "api_security",
 ]
 
 [tool.ruff.lint]

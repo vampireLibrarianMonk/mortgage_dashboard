@@ -142,6 +142,8 @@ if _DIST_DIR.is_dir():
         readable files (e.g. the .env with Plaid secrets). Any path that escapes
         dist falls through to index.html.
         """
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Unknown API endpoint")
         candidate = (_DIST_ROOT / full_path).resolve()
         if candidate.is_file() and candidate.is_relative_to(_DIST_ROOT):
             return FileResponse(candidate)
