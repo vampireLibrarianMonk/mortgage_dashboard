@@ -1,3 +1,4 @@
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -48,7 +49,21 @@ def test_corrupt_file_raises_and_is_not_reset():
     assert path.read_bytes() == b"not an encrypted blob"
 
 
+def _real_dir_state():
+    """Existence, size, mtime_ns of every real data file, plus a hash of subscription store files."""
+    state = {}
+    if REAL_DATA_DIR.exists():
+        for f in sorted(REAL_DATA_DIR.iterdir()):
+            st = f.stat()
+            digest = None
+            if f.name.startswith("subscriptions.json"):
+                digest = hashlib.sha256(f.read_bytes()).hexdigest()
+            state[f.name] = (st.st_size, st.st_mtime_ns, digest)
+    return state
+
+
 def test_nothing_is_written_under_the_real_data_dir():
+    before = _real_dir_state()
     sstore.update(lambda d: d["subscriptions"].append({"id": "z"}))
     assert ts.DATA_DIR != REAL_DATA_DIR
-    assert not (REAL_DATA_DIR / "subscriptions.json.enc").exists()
+    assert _real_dir_state() == before
