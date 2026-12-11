@@ -171,7 +171,7 @@ def test_lazy_upgrade_backfills_default_profile_preserving_fields():
         assert rec.pop("profile_id") == storage.DEFAULT_TAX_PROFILE
         assert rec == legacy_index[doc_id]
     for doc_id, rows in facts.items():
-        for row, old in zip(rows, legacy_facts[doc_id]):
+        for row, old in zip(rows, legacy_facts[doc_id], strict=True):
             assert row.pop("profile_id") == storage.DEFAULT_TAX_PROFILE
             assert row == old
     # The pre-upgrade files were kept.
