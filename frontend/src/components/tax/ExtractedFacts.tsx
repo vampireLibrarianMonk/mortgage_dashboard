@@ -9,6 +9,7 @@ import type { TaxDocument, TaxFact } from "../../types";
 
 interface Props {
   year: number;
+  profileId: string | null;
   doc: TaxDocument | null;
   // Called after extraction/verification changes a document's stage so the
   // parent can refresh the document list pills.
@@ -38,7 +39,7 @@ const fmtValue = (v: TaxFact["value"]): string => {
  * Extraction is explicit and honest about cost: "Local" is offline/free but
  * reads almost nothing from a scan; "AWS Textract" (opt-in) reads the boxes.
  */
-export default function ExtractedFacts({ year, doc, onChanged }: Props) {
+export default function ExtractedFacts({ year, profileId, doc, onChanged }: Props) {
   const [facts, setFacts] = useState<TaxFact[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -50,16 +51,16 @@ export default function ExtractedFacts({ year, doc, onChanged }: Props) {
   const docId = doc?.id ?? null;
 
   const refresh = useCallback(() => {
-    if (!docId) {
+    if (!docId || !profileId) {
       setFacts([]);
       return;
     }
     setLoading(true);
-    taxFacts(year, docId)
+    taxFacts(year, docId, profileId)
       .then(setFacts)
       .catch(() => setFacts([]))
       .finally(() => setLoading(false));
-  }, [year, docId]);
+  }, [year, docId, profileId]);
 
   useEffect(() => {
     setNote("");
@@ -69,12 +70,12 @@ export default function ExtractedFacts({ year, doc, onChanged }: Props) {
   }, [refresh]);
 
   const runExtract = async (provider: ExtractionProvider) => {
-    if (!docId) return;
+    if (!docId || !profileId) return;
     setBusy(true);
     setError("");
     setNote("");
     try {
-      const res = await taxExtract(year, docId, provider);
+      const res = await taxExtract(year, docId, provider, profileId);
       if (!res.ok) {
         setError(res.error ?? "extraction failed");
       } else {
@@ -90,10 +91,10 @@ export default function ExtractedFacts({ year, doc, onChanged }: Props) {
   };
 
   const accept = async (f: TaxFact) => {
-    if (!docId) return;
+    if (!docId || !profileId) return;
     setBusy(true);
     try {
-      await taxVerifyFact(year, docId, f.field_code, null);
+      await taxVerifyFact(year, docId, f.field_code, null, profileId);
       refresh();
       onChanged?.();
     } finally {
@@ -107,10 +108,10 @@ export default function ExtractedFacts({ year, doc, onChanged }: Props) {
   };
 
   const saveEdit = async (f: TaxFact) => {
-    if (!docId) return;
+    if (!docId || !profileId) return;
     setBusy(true);
     try {
-      await taxVerifyFact(year, docId, f.field_code, draft);
+      await taxVerifyFact(year, docId, f.field_code, draft, profileId);
       setEditing(null);
       refresh();
       onChanged?.();

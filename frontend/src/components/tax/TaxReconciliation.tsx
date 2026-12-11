@@ -9,6 +9,7 @@ import type {
 
 interface Props {
   year: number;
+  profileId: string | null;
 }
 
 const fmtMoney = (n: number | null): string =>
@@ -110,7 +111,7 @@ function HouseholdPanel({ h }: { h: HouseholdReconciliation }) {
  * total. Honest about asymmetry — a person with only a W-2 (no paystubs) shows
  * "W-2 only" lines; a person whose W-2 didn't read shows paystub-derived values.
  */
-export default function TaxReconciliation({ year }: Props) {
+export default function TaxReconciliation({ year, profileId }: Props) {
   const [data, setData] = useState<HouseholdReconciliation | null>(null);
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(false);
@@ -118,9 +119,10 @@ export default function TaxReconciliation({ year }: Props) {
   const [ran, setRan] = useState(false);
 
   const run = useCallback(() => {
+    if (!profileId) return;
     setLoading(true);
     setError("");
-    taxReconcile(year)
+    taxReconcile(year, profileId)
       .then((res) => {
         setData(res.reconciliation);
         setNote(res.note ?? "");
@@ -128,7 +130,7 @@ export default function TaxReconciliation({ year }: Props) {
       })
       .catch((e) => setError(e instanceof Error ? e.message : "reconciliation failed"))
       .finally(() => setLoading(false));
-  }, [year]);
+  }, [year, profileId]);
 
   // Reset when the year changes so stale numbers never linger.
   useEffect(() => {
@@ -136,12 +138,12 @@ export default function TaxReconciliation({ year }: Props) {
     setNote("");
     setRan(false);
     setError("");
-  }, [year]);
+  }, [year, profileId]);
 
   return (
     <div className="recon">
       <div className="recon-actions">
-        <button type="button" className="recon-run" disabled={loading} onClick={run}>
+        <button type="button" className="recon-run" disabled={loading || !profileId} onClick={run}>
           {loading ? "Reconciling…" : "Run reconciliation"}
         </button>
         <span className="recon-hint">

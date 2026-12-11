@@ -395,24 +395,43 @@ export interface TaxPreviewResult {
   error?: string;
 }
 
-export async function taxListDocuments(year: number): Promise<TaxDocument[]> {
-  const res = await fetch(`${API_BASE}/tax/${year}/documents`);
+// Tax records are scoped to a profile: every call carries `?profile=<id>`
+// (same convention as plaidActuals). With no profile the backend returns an
+// empty template and rejects writes.
+function taxProfileQuery(profileId: string | null | undefined): string {
+  return profileId ? `profile=${encodeURIComponent(profileId)}` : "";
+}
+
+export async function taxListDocuments(
+  year: number,
+  profileId: string | null,
+): Promise<TaxDocument[]> {
+  const res = await fetch(`${API_BASE}/tax/${year}/documents?${taxProfileQuery(profileId)}`);
   if (!res.ok) throw new Error(`tax list failed: ${res.status}`);
   const data = await res.json();
   return (data.documents ?? []) as TaxDocument[];
 }
 
-export async function taxGetSummary(years: number[]): Promise<TaxYearSummary[]> {
-  const res = await fetch(`${API_BASE}/tax/summary?years=${years.join(",")}`);
+export async function taxGetSummary(
+  years: number[],
+  profileId: string | null,
+): Promise<TaxYearSummary[]> {
+  const res = await fetch(
+    `${API_BASE}/tax/summary?years=${years.join(",")}&${taxProfileQuery(profileId)}`,
+  );
   if (!res.ok) throw new Error(`tax summary failed: ${res.status}`);
   const data = await res.json();
   return (data.years ?? []) as TaxYearSummary[];
 }
 
-export async function taxPreviewDocument(year: number, file: File): Promise<TaxPreviewResult> {
+export async function taxPreviewDocument(
+  year: number,
+  file: File,
+  profileId: string | null,
+): Promise<TaxPreviewResult> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${API_BASE}/tax/${year}/documents/preview`, {
+  const res = await fetch(`${API_BASE}/tax/${year}/documents/preview?${taxProfileQuery(profileId)}`, {
     method: "POST",
     body: form,
   });
@@ -420,10 +439,14 @@ export async function taxPreviewDocument(year: number, file: File): Promise<TaxP
   return res.json();
 }
 
-export async function taxUploadDocument(year: number, file: File): Promise<TaxUploadResult> {
+export async function taxUploadDocument(
+  year: number,
+  file: File,
+  profileId: string | null,
+): Promise<TaxUploadResult> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${API_BASE}/tax/${year}/documents`, {
+  const res = await fetch(`${API_BASE}/tax/${year}/documents?${taxProfileQuery(profileId)}`, {
     method: "POST",
     body: form,
   });
@@ -431,15 +454,22 @@ export async function taxUploadDocument(year: number, file: File): Promise<TaxUp
   return res.json();
 }
 
-export async function taxDeleteDocument(year: number, id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/tax/${year}/documents/${id}`, { method: "DELETE" });
+export async function taxDeleteDocument(
+  year: number,
+  id: string,
+  profileId: string | null,
+): Promise<void> {
+  const res = await fetch(
+    `${API_BASE}/tax/${year}/documents/${id}?${taxProfileQuery(profileId)}`,
+    { method: "DELETE" },
+  );
   if (!res.ok) throw new Error(`tax delete failed: ${res.status}`);
 }
 
 // URL for the in-app viewer (original bytes, inline). Not fetched here — passed
 // to an <img>/<iframe> src.
-export function taxDocumentRawUrl(year: number, id: string): string {
-  return `${API_BASE}/tax/${year}/documents/${id}/raw`;
+export function taxDocumentRawUrl(year: number, id: string, profileId: string | null): string {
+  return `${API_BASE}/tax/${year}/documents/${id}/raw?${taxProfileQuery(profileId)}`;
 }
 
 // --- Phase 2: extraction + review ---
@@ -464,18 +494,28 @@ export async function taxExtract(
   year: number,
   id: string,
   provider: ExtractionProvider,
+  profileId: string | null,
 ): Promise<TaxExtractResult> {
-  const res = await fetch(`${API_BASE}/tax/${year}/documents/${id}/extract`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ provider }),
-  });
+  const res = await fetch(
+    `${API_BASE}/tax/${year}/documents/${id}/extract?${taxProfileQuery(profileId)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider }),
+    },
+  );
   if (!res.ok) throw new Error(`tax extract failed: ${res.status}`);
   return res.json();
 }
 
-export async function taxFacts(year: number, id: string): Promise<TaxFact[]> {
-  const res = await fetch(`${API_BASE}/tax/${year}/documents/${id}/facts`);
+export async function taxFacts(
+  year: number,
+  id: string,
+  profileId: string | null,
+): Promise<TaxFact[]> {
+  const res = await fetch(
+    `${API_BASE}/tax/${year}/documents/${id}/facts?${taxProfileQuery(profileId)}`,
+  );
   if (!res.ok) throw new Error(`tax facts failed: ${res.status}`);
   const data = await res.json();
   return (data.facts ?? []) as TaxFact[];
@@ -488,9 +528,10 @@ export async function taxVerifyFact(
   id: string,
   fieldCode: string,
   value: boolean | string | number | null,
+  profileId: string | null,
 ): Promise<TaxFact | null> {
   const res = await fetch(
-    `${API_BASE}/tax/${year}/documents/${id}/facts/${fieldCode}/verify`,
+    `${API_BASE}/tax/${year}/documents/${id}/facts/${fieldCode}/verify?${taxProfileQuery(profileId)}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -513,8 +554,11 @@ export interface TaxReconcileResult {
 // Reconcile the whole household for a year: each person's W-2 cross-checked
 // against their paystub-rebuilt totals, plus a household W-2 rollup. Computed
 // on demand from already-extracted documents.
-export async function taxReconcile(year: number): Promise<TaxReconcileResult> {
-  const res = await fetch(`${API_BASE}/tax/${year}/reconcile`);
+export async function taxReconcile(
+  year: number,
+  profileId: string | null,
+): Promise<TaxReconcileResult> {
+  const res = await fetch(`${API_BASE}/tax/${year}/reconcile?${taxProfileQuery(profileId)}`);
   if (!res.ok) throw new Error(`tax reconcile failed: ${res.status}`);
   return res.json();
 }

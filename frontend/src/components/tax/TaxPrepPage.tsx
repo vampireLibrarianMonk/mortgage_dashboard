@@ -9,6 +9,9 @@ import TaxReconciliation from "./TaxReconciliation";
 
 interface Props {
   year: number;
+  // The active profile (property) id. Tax records are scoped to it; with none
+  // selected the page shows an empty template and uploads are disabled.
+  profileId: string | null;
   onYearChange: (year: number) => void;
 }
 
@@ -35,15 +38,22 @@ const pct = (n: number | null | undefined) =>
  * side income (1099-NEC), and the as-filed return figures as the ground truth.
  * Every number is traceable to a document; nothing is computed or estimated.
  */
-export default function TaxPrepPage({ year, onYearChange }: Props) {
+export default function TaxPrepPage({ year, profileId, onYearChange }: Props) {
   const [docs, setDocs] = useState<TaxDocument[]>([]);
   const [summaries, setSummaries] = useState<TaxYearSummary[]>([]);
   const [selected, setSelected] = useState<TaxDocument | null>(null);
   const [loading, setLoading] = useState(false);
 
   const refresh = useCallback(() => {
+    // No profile: empty template, never another profile's data.
+    if (!profileId) {
+      setSummaries([]);
+      setDocs([]);
+      setSelected(null);
+      return;
+    }
     setLoading(true);
-    Promise.all([taxGetSummary(SUMMARY_YEARS), taxListDocuments(year)])
+    Promise.all([taxGetSummary(SUMMARY_YEARS, profileId), taxListDocuments(year, profileId)])
       .then(([sums, list]) => {
         setSummaries(sums);
         setDocs(list);
@@ -54,7 +64,7 @@ export default function TaxPrepPage({ year, onYearChange }: Props) {
         setDocs([]);
       })
       .finally(() => setLoading(false));
-  }, [year]);
+  }, [year, profileId]);
 
   useEffect(() => {
     setSelected(null);
@@ -92,7 +102,8 @@ export default function TaxPrepPage({ year, onYearChange }: Props) {
   );
 
   const handleDelete = async (doc: TaxDocument) => {
-    await taxDeleteDocument(year, doc.id);
+    if (!profileId) return;
+    await taxDeleteDocument(year, doc.id, profileId);
     if (selected?.id === doc.id) setSelected(null);
     refresh();
   };
@@ -113,6 +124,12 @@ export default function TaxPrepPage({ year, onYearChange }: Props) {
             </select>
           </label>
         </div>
+        {!profileId && (
+          <p className="section-hint tax-no-profile">
+            Select a profile on the Dashboard tab to see its tax records. Tax
+            documents and facts belong to a profile.
+          </p>
+        )}
         <p className="section-hint">
           Salary, investments, and the as-filed results — every figure traceable
           to a document on file. What is owed is shown from the filed return;
@@ -356,7 +373,7 @@ export default function TaxPrepPage({ year, onYearChange }: Props) {
 
       <section className="tax-section">
         <h3>Documents</h3>
-        <TaxDocumentUpload year={year} onUploaded={refresh} />
+        <TaxDocumentUpload year={year} profileId={profileId} onUploaded={refresh} />
         {loading ? (
           <p className="section-hint">Loading…</p>
         ) : (
@@ -371,17 +388,17 @@ export default function TaxPrepPage({ year, onYearChange }: Props) {
 
       <section className="tax-section">
         <h3>Household reconciliation</h3>
-        <TaxReconciliation year={year} />
+        <TaxReconciliation year={year} profileId={profileId} />
       </section>
 
       <section className="tax-section">
         <h3>Extracted facts</h3>
-        <ExtractedFacts year={year} doc={selected} onChanged={refresh} />
+        <ExtractedFacts year={year} profileId={profileId} doc={selected} onChanged={refresh} />
       </section>
 
       <section className="tax-section">
         <h3>Original</h3>
-        <TaxDocumentViewer year={year} doc={selected} />
+        <TaxDocumentViewer year={year} profileId={profileId} doc={selected} />
       </section>
     </div>
   );

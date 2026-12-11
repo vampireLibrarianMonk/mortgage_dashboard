@@ -3,6 +3,7 @@ import type { TaxDocument } from "../../types";
 
 interface Props {
   year: number;
+  profileId: string | null;
   doc: TaxDocument | null;
 }
 
@@ -11,8 +12,8 @@ interface Props {
  * an image in an <img>. Phase 1 has no extraction overlay; later phases will add
  * bounding-box highlights for provenance.
  */
-export default function TaxDocumentViewer({ year, doc }: Props) {
-  if (!doc) {
+export default function TaxDocumentViewer({ year, profileId, doc }: Props) {
+  if (!doc || !profileId) {
     return (
       <div className="tax-viewer tax-viewer-empty">
         <p>Select a document to view the original.</p>
@@ -20,7 +21,7 @@ export default function TaxDocumentViewer({ year, doc }: Props) {
     );
   }
 
-  const url = taxDocumentRawUrl(year, doc.id);
+  const url = taxDocumentRawUrl(year, doc.id, profileId);
 
   return (
     <div className="tax-viewer">

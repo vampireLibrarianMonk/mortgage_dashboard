@@ -297,7 +297,7 @@ function App() {
         </main>
       ) : page === "tax" ? (
         <main className="tax-page">
-          <TaxPrepPage year={taxYear} onYearChange={setTaxYear} />
+          <TaxPrepPage year={taxYear} profileId={activeProfileId} onYearChange={setTaxYear} />
         </main>
       ) : (
         <>

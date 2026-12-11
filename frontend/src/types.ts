@@ -439,6 +439,7 @@ export type TaxFormType =
   | "other";
 
 export interface TaxDocument {
+  profile_id?: string | null; // owning profile (property) id
   id: string; // SHA-256 of the original bytes
   tax_year: number;
   original_filename: string;
@@ -472,6 +473,7 @@ export type FactStatus =
 // A single extracted value from a document, with provenance. PII (SSN/EIN) is
 // already masked by the backend at creation — the frontend never sees raw values.
 export interface TaxFact {
+  profile_id?: string | null; // owning profile (property) id
   tax_year: number;
   document_id: string;
   form_type: TaxFormType;
