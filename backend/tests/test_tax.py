@@ -32,7 +32,9 @@ def isolated_tax(isolated_store, monkeypatch):
 
 @pytest.fixture
 def client():
-    return TestClient(main.app)
+    c = TestClient(main.app)
+    c.params = {"profile": "p-test-1"}  # selected profile (synthetic id)
+    return c
 
 
 # --- kind detection ------------------------------------------------------------

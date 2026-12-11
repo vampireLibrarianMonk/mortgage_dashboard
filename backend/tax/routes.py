@@ -33,7 +33,7 @@ from tax.forms.paystub import extract_paystub_facts, parse_paystub, rebuild_year
 from tax.forms.w2 import extract_w2_facts
 from tax.models import DocStage, ExtractionMethod, FactStatus, FormType
 from tax.reconcile import reconcile_household
-from tax.storage import UnsupportedDocument
+from tax.storage import DocumentInOtherProfile, UnsupportedDocument
 
 router = APIRouter(prefix="/tax", tags=["tax"])
 
@@ -44,16 +44,28 @@ _MIME = {"pdf": "application/pdf", "png": "image/png", "jpeg": "image/jpeg"}
 
 _DEFAULT_SUMMARY_YEARS = "2023,2024,2025,2026"
 
+# Profile scoping: every route takes the selected profile as `?profile=<id>`
+# (the same convention as /plaid/actuals). Reads with no profile return an empty
+# template; writes (upload, extract, verify, delete) require one.
+_NEED_PROFILE = {
+    "ok": False,
+    "error": "Select a profile first: tax records belong to a profile.",
+}
+
 
 @router.get("/summary")
-def tax_summary(years: str = Query(_DEFAULT_SUMMARY_YEARS)):
+def tax_summary(
+    years: str = Query(_DEFAULT_SUMMARY_YEARS), profile: str | None = Query(None)
+):
     """Facts-only tax picture for one or more years (salary, investments,
     side income, as-filed results). Deterministic aggregation of stored
     TaxFacts — nothing is computed or estimated here."""
     from tax import summary
 
     requested = sorted({int(y) for y in years.split(",") if y.strip().isdigit()})
-    return {"ok": True, "years": summary.summaries_for_years(requested)}
+    if not profile:  # no profile selected: empty template, never another profile's data
+        return {"ok": True, "years": summary.empty_summaries(requested)}
+    return {"ok": True, "years": summary.summaries_for_years(requested, profile)}
 
 
 async def _read_upload(upload: UploadFile) -> tuple[str, bytes]:
@@ -64,9 +76,13 @@ async def _read_upload(upload: UploadFile) -> tuple[str, bytes]:
 
 
 @router.post("/{year}/documents/preview")
-async def preview_document(year: int, file: UploadFile = File(...)):
+async def preview_document(
+    year: int, file: UploadFile = File(...), profile: str | None = Query(None)
+):
     """Validate an upload and report whether it would be new or a duplicate.
     Writes nothing."""
+    if not profile:
+        return _NEED_PROFILE
     try:
         name, data = await _read_upload(file)
         kind = storage.detect_kind(data)  # raises UnsupportedDocument
@@ -77,6 +93,11 @@ async def preview_document(year: int, file: UploadFile = File(...)):
 
     doc_id = storage.sha256(data)
     existing = storage.get_document(year, doc_id)
+    if existing is not None and existing.profile_id != profile:
+        return {
+            "ok": False,
+            "error": "this exact file is already stored for this year under another profile",
+        }
     return {
         "ok": True,
         "filename": name,
@@ -88,12 +109,16 @@ async def preview_document(year: int, file: UploadFile = File(...)):
 
 
 @router.post("/{year}/documents")
-async def upload_document(year: int, file: UploadFile = File(...)):
-    """Store an uploaded tax document immutably and index it."""
+async def upload_document(
+    year: int, file: UploadFile = File(...), profile: str | None = Query(None)
+):
+    """Store an uploaded tax document immutably and index it under `profile`."""
+    if not profile:
+        return _NEED_PROFILE
     try:
         name, data = await _read_upload(file)
-        doc, created = storage.add_document(year, name, data)
-    except UnsupportedDocument as e:
+        doc, created = storage.add_document(year, name, data, profile)
+    except (UnsupportedDocument, DocumentInOtherProfile) as e:
         return {"ok": False, "error": str(e)}
     except Exception as e:  # noqa: BLE001 - surface any failure to the UI
         return {"ok": False, "error": f"{type(e).__name__}: {e}"}
@@ -101,22 +126,26 @@ async def upload_document(year: int, file: UploadFile = File(...)):
 
 
 @router.get("/{year}/documents")
-def list_documents(year: int):
-    return {"documents": [d.model_dump() for d in storage.list_documents(year)]}
+def list_documents(year: int, profile: str | None = Query(None)):
+    if not profile:
+        return {"documents": []}
+    return {"documents": [d.model_dump() for d in storage.list_documents(year, profile)]}
 
 
 @router.get("/{year}/documents/{doc_id}")
-def get_document(year: int, doc_id: str):
-    doc = storage.get_document(year, doc_id)
+def get_document(year: int, doc_id: str, profile: str | None = Query(None)):
+    if not profile:
+        return _NEED_PROFILE
+    doc = storage.get_document(year, doc_id, profile)
     if doc is None:
         return {"ok": False, "error": "document not found"}
     return {"ok": True, "document": doc.model_dump()}
 
 
 @router.get("/{year}/documents/{doc_id}/raw")
-def get_document_raw(year: int, doc_id: str):
+def get_document_raw(year: int, doc_id: str, profile: str | None = Query(None)):
     """Original bytes for the in-app viewer. inline so the browser can render it."""
-    result = storage.read_original(year, doc_id)
+    result = storage.read_original(year, doc_id, profile) if profile else None
     if result is None:
         return Response(status_code=404, content=b"not found")
     data, kind = result
@@ -128,8 +157,10 @@ def get_document_raw(year: int, doc_id: str):
 
 
 @router.delete("/{year}/documents/{doc_id}")
-def delete_document(year: int, doc_id: str):
-    ok = storage.delete_document(year, doc_id)
+def delete_document(year: int, doc_id: str, profile: str | None = Query(None)):
+    if not profile:
+        return _NEED_PROFILE
+    ok = storage.delete_document(year, doc_id, profile)
     return {"ok": ok}
 
 
@@ -147,6 +178,7 @@ def extract_document(
     year: int,
     doc_id: str,
     provider: str = Body("local", embed=True),
+    profile: str | None = Query(None),
 ):
     """Run extraction on a stored document and persist any facts.
 
@@ -155,11 +187,12 @@ def extract_document(
     its boxes are mapped into facts. On a scanned doc with the local provider
     this honestly returns zero facts and a note telling the user to enable AWS.
     """
-    doc = storage.get_document(year, doc_id)
+    if not profile:
+        return _NEED_PROFILE
+    doc = storage.get_document(year, doc_id, profile)
     if doc is None:
         return {"ok": False, "error": "document not found"}
-
-    result = storage.read_original(year, doc_id)
+    result = storage.read_original(year, doc_id, profile)
     if result is None:
         return {"ok": False, "error": "original bytes not found"}
     data, kind = result
@@ -245,11 +278,13 @@ def extract_document(
 
 
 @router.get("/{year}/documents/{doc_id}/facts")
-def get_document_facts(year: int, doc_id: str):
+def get_document_facts(year: int, doc_id: str, profile: str | None = Query(None)):
     """Facts extracted for one document (already PII-masked at creation)."""
-    if storage.get_document(year, doc_id) is None:
+    if not profile:
+        return _NEED_PROFILE
+    if storage.get_document(year, doc_id, profile) is None:
         return {"ok": False, "error": "document not found"}
-    facts = storage.load_facts(year, doc_id)
+    facts = storage.load_facts(year, doc_id, profile)
     return {"ok": True, "facts": [f.model_dump() for f in facts]}
 
 
@@ -260,6 +295,7 @@ def verify_fact(
     field_code: str,
     value: object = Body(None, embed=True),
     corrected_by: str | None = Body(None, embed=True),
+    profile: str | None = Query(None),
 ):
     """Human review of one fact.
 
@@ -268,7 +304,9 @@ def verify_fact(
     is never overwritten — corrections keep a full audit trail. When every fact
     on the document is reviewed, the document advances to 'verified'.
     """
-    existing = storage.load_facts(year, doc_id)
+    if not profile:
+        return _NEED_PROFILE
+    existing = storage.load_facts(year, doc_id, profile)
     target = next((f for f in existing if f.field_code == field_code), None)
     if target is None:
         return {"ok": False, "error": "fact not found"}
@@ -289,7 +327,7 @@ def verify_fact(
         return {"ok": False, "error": "fact not found"}
 
     # Advance the document to 'verified' once no fact still needs review.
-    remaining = storage.load_facts(year, doc_id)
+    remaining = storage.load_facts(year, doc_id, profile)
     reviewed = {FactStatus.verified, FactStatus.corrected, FactStatus.rejected}
     if remaining and all(f.status in reviewed for f in remaining):
         storage.update_document(year, doc_id, stage=DocStage.verified)
@@ -341,13 +379,13 @@ def _person_from_filename(filename: str | None) -> str | None:
     return None
 
 
-def _paystub_readings_for(year: int, person: str):
+def _paystub_readings_for(year: int, person: str, profile: str):
     """Parse every stored paystub attributable to `person`, pulling in the next
     year's documents too so a December period paid in January still routes to
     the right W-2 year (the rebuild filters by pay date)."""
     readings = []
     for y in (year, year + 1):
-        for doc in storage.list_documents(y):
+        for doc in storage.list_documents(y, profile):
             if doc.form_type is not FormType.paystub:
                 continue
             doc_person = _person_from_name(doc.taxpayer) or _person_from_filename(
@@ -355,7 +393,7 @@ def _paystub_readings_for(year: int, person: str):
             )
             if doc_person not in (person, None):
                 continue
-            res = storage.read_original(y, doc.id)
+            res = storage.read_original(y, doc.id, profile)
             if res is None:
                 continue
             data, kind = res
@@ -372,7 +410,7 @@ def _paystub_readings_for(year: int, person: str):
 
 
 @router.get("/{year}/reconcile")
-def household_reconcile(year: int):
+def household_reconcile(year: int, profile: str | None = Query(None)):
     """W-2 ↔ paystub reconciliation for the whole household in one year.
 
     Gathers every person who has a W-2 and/or paystubs (from already-extracted
@@ -380,14 +418,20 @@ def household_reconcile(year: int):
     basis, reconciles against their W-2, and rolls the W-2 figures into a
     household total. Nothing is computed that isn't backed by a document.
     """
+    if not profile:
+        return {
+            "ok": True,
+            "reconciliation": None,
+            "note": "Select a profile to see its W-2 and paystub reconciliation.",
+        }
     # Collect people from W-2 and paystub documents' attribution.
     people: set[str] = set()
     w2_facts_by_person: dict[str, list] = {}
 
-    for doc in storage.list_documents(year):
+    for doc in storage.list_documents(year, profile):
         person = _person_from_name(doc.taxpayer) or _person_from_filename(doc.original_filename)
         if doc.form_type is FormType.w2:
-            facts = storage.load_facts(year, doc.id)
+            facts = storage.load_facts(year, doc.id, profile)
             if person is None:
                 person = _person_from_name(_fact_name(facts))
             if person:
@@ -411,7 +455,7 @@ def household_reconcile(year: int):
 
     per_person: dict[str, tuple] = {}
     for person in people:
-        readings = _paystub_readings_for(year, person)
+        readings = _paystub_readings_for(year, person, profile)
         rebuild = rebuild_year(readings, year) if readings else None
         per_person[person] = (w2_facts_by_person.get(person), rebuild)
 
