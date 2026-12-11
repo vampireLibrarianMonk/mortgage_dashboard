@@ -87,6 +87,9 @@ class TaxDocument(BaseModel):
     taxpayer: str | None = None
     page_count: int | None = None  # best-effort; null when not cheaply known
     note: str = ""
+    # Owning profile (property) id. Every record is scoped to one profile; null
+    # means "untagged" (visible only to unfiltered callers such as scripts).
+    profile_id: str | None = None
 
 
 class TaxFact(BaseModel):
@@ -121,3 +124,5 @@ class TaxFact(BaseModel):
     corrected_by: str | None = None
     corrected_at: str | None = None
     parser_version: str | None = None
+    # Owning profile id, copied from the parent document when facts are saved.
+    profile_id: str | None = None

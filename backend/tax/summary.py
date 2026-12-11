@@ -466,13 +466,25 @@ def build_summary(year: int, docs: list[TaxDocument], facts_by_doc: dict[str, li
     }
 
 
-def summaries_for_years(years: list[int]) -> list[dict]:
-    """Per-year summaries; years without documents return an empty skeleton."""
+def summaries_for_years(years: list[int], profile_id: str | None = None) -> list[dict]:
+    """Per-year summaries; years without documents return an empty skeleton.
+    `profile_id` limits the picture to one profile's documents and facts; None is
+    unfiltered (scripts/tests only; the API always passes a profile)."""
     out = []
     for year in years:
-        docs = storage.list_documents(year)
-        facts = storage.load_all_facts(year)
+        docs = storage.list_documents(year, profile_id)
+        facts = storage.load_all_facts(year, profile_id)
         summary = build_summary(year, docs, facts)
         summary["has_documents"] = bool(docs)
+        out.append(summary)
+    return out
+
+
+def empty_summaries(years: list[int]) -> list[dict]:
+    """Empty-template summaries (no profile selected): nothing is read from disk."""
+    out = []
+    for year in years:
+        summary = build_summary(year, [], {})
+        summary["has_documents"] = False
         out.append(summary)
     return out

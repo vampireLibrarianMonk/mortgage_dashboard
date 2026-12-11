@@ -400,7 +400,7 @@ def _ingest_year(year: int, args: argparse.Namespace) -> None:
             report['notes'].append(f'{name}: previously removed by W-2 dedupe, skipped')
             print(f'  SKIP {name}: previously removed by W-2 dedupe')
             continue
-        doc, created = storage.add_document(year, name, data)
+        doc, created = storage.add_document(year, name, data, args.profile)
         if not created:
             existing = storage.get_document(year, doc.id)
             done = (existing is not None and existing.stage in (
@@ -456,6 +456,8 @@ def main() -> None:
                         help='comma-separated filename substrings to skip')
     parser.add_argument('--force', action='store_true',
                         help='re-extract every stored document of the year, even extracted ones')
+    parser.add_argument('--profile', default=storage.DEFAULT_TAX_PROFILE,
+                        help='profile id to tag new documents with (default: the default repair profile)')
     args = parser.parse_args()
     cmd_ingest(args)
 
